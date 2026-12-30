@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Egg radar join test</title>
+<style>
+:root{--bg:#eaf6df;--card:#fff;--text:#18301a;--btn:#1f7a32;--on:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#10200f;--card:#1a2f19;--text:#eaf6df;--btn:#8bdd62;--on:#10200f}}
+body{margin:0;background:var(--bg);color:var(--text);font:18px/1.5 system-ui,sans-serif;padding:20px}
+main{max-width:420px;margin:auto}
+button,a{display:block;box-sizing:border-box;width:100%;margin:14px 0;padding:18px;border:0;border-radius:12px;background:var(--btn);color:var(--on);font:bold 20px system-ui,sans-serif;text-align:center;text-decoration:none}
+#info{background:var(--card);border-radius:12px;padding:14px;word-break:break-all}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Join test</h1>
+<button id="pick">Pick a server</button>
+<div id="info">No server picked yet.</div>
+<a id="join" hidden>Join this server</a>
+</main>
+<script>
+const PLACE = "107778070777162";
+const API = "https://egg-radar-proxy.simantabarman404.workers.dev";
+const pick = document.getElementById("pick");
+const info = document.getElementById("info");
+const join = document.getElementById("join");
+
+function show(s) {
+  info.textContent = "Players when picked: " + s.playing + " of " + s.maxPlayers + ". Server ID: " + s.id;
+  join.href = "roblox://experiences/start?placeId=" + PLACE + "&gameInstanceId=" + encodeURIComponent(s.id);
+  join.hidden = false;
+}
+
+pick.onclick = async () => {
+  pick.disabled = true;
+  info.textContent = "Looking for a server...";
+  join.hidden = true;
+  try {
+    const res = await fetch(API);
+    if (res.status === 429) throw new Error("Roblox says too many requests. Wait 1 minute, then tap again.");
+    const json = await res.json();
+    const open = (json.data || []).filter(s => s.playing >= 1 && s.playing <= s.maxPlayers - 2);
+    if (!open.length) throw new Error("No server with free space found. Tap again in a minute.");
+    const s = open[Math.floor(Math.random() * open.length)];
+    try { localStorage.setItem("testServer", JSON.stringify(s)); } catch (e) {}
+    show(s);
+  } catch (e) {
+    info.textContent = e.message;
+  }
+  pick.disabled = false;
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem("testServer"));
+  if (saved) show(saved);
+} catch (e) {}
+</script>
+</body>
+</html>

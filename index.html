@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steal an Egg – Server Discovery Test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef2ff;font:16px system-ui,-apple-system,Segoe UI,sans-serif;padding:22px}.wrap{max-width:620px;margin:auto}.card{background:#151d33;border:1px solid #293653;border-radius:16px;padding:18px;margin:14px 0}h1{font-size:24px;margin:0 0 8px}.muted{color:#aab6d0;font-size:14px;line-height:1.5}button{width:100%;border:0;border-radius:12px;padding:15px;background:#4f8cff;color:#fff;font-weight:700;font-size:16px}button:disabled{opacity:.55} .big{font-size:34px;font-weight:800;margin:8px 0}.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #293653}.row:last-child{border:0}.status{font-weight:700;color:#8ee6b0}code{overflow-wrap:anywhere;color:#c7d7ff}#servers{max-height:340px;overflow:auto}.small{font-size:12px;color:#9aa8c5} </style>
+</head>
+<body><main class="wrap">
+<h1>Steal an Egg – Server Test</h1>
+<p class="muted">This checks the public Roblox server list. It does not join servers or detect eggs.</p>
+<section class="card">
+<div class="muted">Press once to retrieve up to 100 public server entries (10 at a time).</div>
+<button id="start">Find public servers</button>
+<p id="status" class="muted">Ready.</p>
+<div class="big" id="count">0</div><div class="muted">server entries retrieved</div>
+<div class="row"><span>Pages received</span><strong id="pages">0</strong></div>
+<div class="row"><span>Servers with open slots</span><strong id="open">0</strong></div>
+</section>
+<section class="card"><strong>Server list</strong><div id="servers" class="muted">No results yet.</div></section>
+<p class="small">Game Place ID: 107778070777162. This is an experimental browser test. Roblox may limit requests or the browser may block access.</p>
+</main>
+<script>
+const PLACE_ID='107778070777162';
+const start=document.getElementById('start');
+const statusEl=document.getElementById('status');
+const countEl=document.getElementById('count');
+const pagesEl=document.getElementById('pages');
+const openEl=document.getElementById('open');
+const listEl=document.getElementById('servers');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+start.addEventListener('click', async()=>{
+ start.disabled=true; countEl.textContent='0';pagesEl.textContent='0';openEl.textContent='0';listEl.textContent='';
+ let cursor=null, total=0, pages=0, open=0, seen=new Set();
+ try{
+  do{
+   statusEl.textContent=`Loading page ${pages+1}…`;
+   let url=`https://games.roblox.com/v1/games/${PLACE_ID}/servers/Public?sortOrder=Asc&limit=10`;
+   if(cursor) url+='&cursor='+encodeURIComponent(cursor);
+   const response=await fetch(url);
+   if(!response.ok) throw new Error(`Roblox returned HTTP ${response.status}. Try again later.`);
+   const data=await response.json();
+   pages++;
+   for(const s of (data.data||[])){
+    if(seen.has(s.id)) continue; seen.add(s.id); total++; if(s.playing<s.maxPlayers)open++;
+    const div=document.createElement('div');div.className='row';
+    const left=document.createElement('span');left.innerHTML=`<strong>Server ${total}</strong><br><span class="small">${s.id}</span>`;
+    const right=document.createElement('strong');right.textContent=`${s.playing}/${s.maxPlayers}`;
+    div.append(left,right);listEl.append(div);
+   }
+   countEl.textContent=total;pagesEl.textContent=pages;openEl.textContent=open;
+   cursor=data.nextPageCursor;
+   if(cursor && pages<10) await wait(650);
+  }while(cursor && pages<10);
+  statusEl.innerHTML=`<span class="status">Finished.</span> ${cursor?'Stopped at the 10-page test limit.':'No more pages were returned.'}`;
+ }catch(e){statusEl.textContent='Could not finish: '+e.message+' If the message mentions CORS or a network error, this browser page cannot call Roblox directly; we will use a different method.';}
+ finally{start.disabled=false;}
+});
+</script></body></html>

@@ -3,60 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Egg radar join test</title>
+<title>Egg radar server list</title>
 <style>
 :root{--bg:#eaf6df;--card:#fff;--text:#18301a;--btn:#1f7a32;--on:#fff;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#10200f;--card:#1a2f19;--text:#eaf6df;--btn:#8bdd62;--on:#10200f}}
-body{margin:0;background:var(--bg);color:var(--text);font:18px/1.5 system-ui,sans-serif;padding:20px}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,sans-serif;padding:16px}
 main{max-width:420px;margin:auto}
-button,a{display:block;box-sizing:border-box;width:100%;margin:14px 0;padding:18px;border:0;border-radius:12px;background:var(--btn);color:var(--on);font:bold 20px system-ui,sans-serif;text-align:center;text-decoration:none}
-#info{background:var(--card);border-radius:12px;padding:14px;word-break:break-all}
-[hidden]{display:none}
+button,select,a{box-sizing:border-box;width:100%;margin:6px 0;padding:14px;border:0;border-radius:10px;font:bold 17px system-ui,sans-serif}
+button,a{display:block;background:var(--btn);color:var(--on);text-align:center;text-decoration:none}
+select{background:var(--card);color:var(--text)}
+.server{background:var(--card);border-radius:10px;padding:12px;margin:10px 0}
 </style>
 </head>
 <body>
 <main>
-<h1>Join test</h1>
-<button id="pick">Pick a server</button>
-<div id="info">No server picked yet.</div>
-<a id="join" hidden>Join this server</a>
+<h1>Servers</h1>
+<button id="load">Refresh</button>
+<p id="status">Tap Refresh to get 1 or 2 player servers.</p>
+<div id="list"></div>
 </main>
 <script>
 const PLACE = "107778070777162";
 const API = "https://egg-radar-proxy.simantabarman404.workers.dev";
-const pick = document.getElementById("pick");
-const info = document.getElementById("info");
-const join = document.getElementById("join");
+const $ = id => document.getElementById(id);
+const queue = [];
+const seen = new Set();
+let cursor = "";
 
-function show(s) {
-  info.textContent = "Players when picked: " + s.playing + " of " + s.maxPlayers + ". Server ID: " + s.id;
-  join.href = "roblox://experiences/start?placeId=" + PLACE + "&gameInstanceId=" + encodeURIComponent(s.id);
-  join.hidden = false;
+async function getPage() {
+  const res = await fetch(cursor ? API + "?cursor=" + encodeURIComponent(cursor) : API);
+  if (res.status === 429) throw new Error("Too many requests. Wait 1 minute, then tap Refresh.");
+  const json = await res.json();
+  if (!json.data) throw new Error("No server data came back. Try again.");
+  cursor = json.nextPageCursor || "";
+  return json.data;
 }
 
-pick.onclick = async () => {
-  pick.disabled = true;
-  info.textContent = "Looking for a server...";
-  join.hidden = true;
-  try {
-    const res = await fetch(API);
-    if (res.status === 429) throw new Error("Roblox says too many requests. Wait 1 minute, then tap again.");
-    const json = await res.json();
-    const open = (json.data || []).filter(s => s.playing >= 1 && s.playing <= s.maxPlayers - 2);
-    if (!open.length) throw new Error("No server with free space found. Tap again in a minute.");
-    const s = open[Math.floor(Math.random() * open.length)];
-    try { localStorage.setItem("testServer", JSON.stringify(s)); } catch (e) {}
-    show(s);
-  } catch (e) {
-    info.textContent = e.message;
-  }
-  pick.disabled = false;
-};
+function show(s) {
+  const box = document.createElement("div");
+  box.className = "server";
+  const text = document.createElement("div");
+  text.textContent = s.playing + " of " + s.maxPlayers + " players";
+  const a = document.createElement("a");
+  a.textContent = "Join";
+  a.href = "roblox://experiences/start?placeId=" + PLACE + "&gameInstanceId=" + encodeURIComponent(s.id);
+  a.onclick = () => { text.textContent = s.playing + " of " + s.maxPlayers + " players (checked)"; };
+  box.append(text, a);
+  $("list").append(box);
+}
 
-try {
-  const saved = JSON.parse(localStorage.getItem("testServer"));
-  if (saved) show(saved);
-} catch (e) {}
+$("load").onclick = async () => {
+  $("load").disabled = true;
+  $("status").textContent = "Loading...";
+  try {
+    // Start: throw away the first 100 emptiest servers
+    if (!cursor && !queue.length) await getPage();
+    for (let tries = 0; queue.length < 20 && cursor && tries < 2; tries++) {
+      for (const s of await getPage()) {
+        if (s.playing >= 1 && s.playing <= 2 && !seen.has(s.id)) {
+          seen.add(s.id);
+          queue.push(s);
+        }
+      }
+    }
+    const next = queue.splice(0, 20);
+    $("list").textContent = "";
+    next.forEach(show);
+    $("status").textContent = next.length ? next.length + " new servers." : "No more 1 or 2 player servers. Tap Refresh to start again.";
+    if (!next.length) { cursor = ""; seen.clear(); }
+  } catch (e) {
+    $("status").textContent = e.message;
+  }
+  $("load").disabled = false;
+};
 </script>
 </body>
 </html>
